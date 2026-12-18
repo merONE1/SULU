@@ -28,6 +28,7 @@ Seçili metni istediğiniz dile çeviren ve sesli okuyan Manifest V3 tarayıcı 
 ## Notlar
 
 - Çeviri için `https://translate.googleapis.com` uç noktası kullanılır (internet bağlantısı gerekir).
+- Çok sık çeviri yapıldığında servis **429 (çok yoğun)** dönebilir. Eklenti otomatik olarak birkaç kez yeniden dener ve sonuçları 30 dakika önbelleğe alır; yine olursa birkaç saniye bekleyip tekrar deneyin.
 - Sesler, işletim sisteminizde ve tarayıcınızda yüklü TTS seslerine bağlıdır.
 - Ses listesindeki "Kadın / Erkek" etiketi ses adına göre tahmini gösterilir.
 

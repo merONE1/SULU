@@ -50,20 +50,100 @@ function chunkText(text, maxLen = 1400) {
   return chunks.filter(Boolean);
 }
 
-async function translateText(text, sourceLang, targetLang) {
-  const chunks = chunkText(text);
-  const results = [];
-  for (const chunk of chunks) {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(chunk)}`;
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Çeviri isteği başarısız (${response.status})`);
+/* ---------- Çeviri: önbellek + 429 için yeniden deneme ---------- */
+const translationCache = new Map(); // key -> { value, expires }
+const pendingTranslations = new Map(); // key -> Promise
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 dakika
+const MAX_RETRIES = 3;
+const BASE_DELAY_MS = 700;
+
+function cacheKey(sourceLang, targetLang, text) {
+  return `${sourceLang}|${targetLang}|${text}`;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableStatus(status) {
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+async function requestChunk(chunk, sourceLang, targetLang) {
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(chunk)}`;
+
+  let lastStatus = 0;
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    const response = await fetch(url, { cache: "no-store" });
+    if (response.ok) {
+      const data = await response.json();
+      return (data[0] || []).map((item) => item[0]).join("");
     }
-    const data = await response.json();
-    const translated = (data[0] || []).map((item) => item[0]).join("");
-    results.push(translated);
+
+    lastStatus = response.status;
+    if (!isRetryableStatus(response.status) || attempt === MAX_RETRIES - 1) {
+      break;
+    }
+
+    // Sunucu Retry-After gönderdiyse ona uy (en fazla 8 sn)
+    let delay = BASE_DELAY_MS * Math.pow(2, attempt) + Math.random() * 250;
+    const retryAfter = response.headers.get("Retry-After");
+    if (retryAfter) {
+      const seconds = Number(retryAfter);
+      if (Number.isFinite(seconds) && seconds > 0) {
+        delay = Math.min(seconds * 1000, 8000);
+      }
+    }
+    await sleep(delay);
   }
-  return results.join(" ");
+
+  if (lastStatus === 429) {
+    throw new Error("Çeviri servisi şu an çok yoğun (429). Lütfen birkaç saniye sonra tekrar deneyin.");
+  }
+  throw new Error(`Çeviri isteği başarısız (${lastStatus || "ağ hatası"})`);
+}
+
+async function translateText(text, sourceLang, targetLang) {
+  const clean = (text || "").trim();
+  if (!clean) return "";
+
+  const key = cacheKey(sourceLang, targetLang, clean);
+
+  const cached = translationCache.get(key);
+  if (cached && cached.expires > Date.now()) {
+    return cached.value;
+  }
+  if (cached) {
+    translationCache.delete(key);
+  }
+
+  // Aynı metin aynı anda istenirse tek istek yap
+  if (pendingTranslations.has(key)) {
+    return pendingTranslations.get(key);
+  }
+
+  const job = (async () => {
+    const chunks = chunkText(clean);
+    const results = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const translated = await requestChunk(chunks[i], sourceLang, targetLang);
+      results.push(translated);
+      // Parçalar arasında kısa bekleme (rate limit'e yakalanmamak için)
+      if (i < chunks.length - 1) {
+        await sleep(120);
+      }
+    }
+    const value = results.join(" ").trim();
+    translationCache.set(key, { value, expires: Date.now() + CACHE_TTL_MS });
+    return value;
+  })();
+
+  pendingTranslations.set(key, job);
+  try {
+    return await job;
+  } finally {
+    pendingTranslations.delete(key);
+  }
 }
 
 async function showToast(tabId, message, isError = false) {
