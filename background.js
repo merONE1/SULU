@@ -9,33 +9,31 @@ const DEFAULT_SETTINGS = {
   voiceLang: "tr"
 };
 
-const LANG_NAMES = {
-  tr: "Türkçe",
-  en: "İngilizce",
-  de: "Almanca",
-  fr: "Fransızca",
-  es: "İspanyolca",
-  it: "İtalyanca",
-  ru: "Rusça",
-  ar: "Arapça",
-  ja: "Japonca",
-  ko: "Korece",
-  zh: "Çince",
-  pt: "Portekizce",
-  nl: "Flemenkçe",
-  pl: "Lehçe",
-  el: "Yunanca",
-  hi: "Hintçe"
-};
+const MAX_TEXT_LENGTH = 5000;
 
 async function getSettings() {
-  const stored = await chrome.storage.sync.get(DEFAULT_SETTINGS);
-  return { ...DEFAULT_SETTINGS, ...stored };
+  try {
+    const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
+    return { ...DEFAULT_SETTINGS, ...stored };
+  } catch (_) {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function makeSpeechId() {
+  try {
+    if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  } catch (_) {}
+  return `sp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 function chunkText(text, maxLen = 1400) {
   const chunks = [];
-  let remaining = text.trim();
+  let remaining = String(text || "").trim();
   while (remaining.length > 0) {
     if (remaining.length <= maxLen) {
       chunks.push(remaining);
@@ -50,77 +48,120 @@ function chunkText(text, maxLen = 1400) {
   return chunks.filter(Boolean);
 }
 
-/* ---------- Çeviri: önbellek + 429 için yeniden deneme ---------- */
+/* ---------- Çeviri: önbellek + zaman aşımı + yeniden deneme ---------- */
 const translationCache = new Map(); // key -> { value, expires }
 const pendingTranslations = new Map(); // key -> Promise
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 dakika
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 700;
+const FETCH_TIMEOUT_MS = 12000;
+
+const TRANSLATE_HOSTS = [
+  "https://translate.googleapis.com/translate_a/single",
+  "https://translate.google.com/translate_a/single"
+];
 
 function cacheKey(sourceLang, targetLang, text) {
   return `${sourceLang}|${targetLang}|${text}`;
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function isRetryableStatus(status) {
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildTranslateUrl(base, chunk, sourceLang, targetLang) {
+  return `${base}?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(chunk)}`;
+}
+
+function parseTranslation(data) {
+  if (!Array.isArray(data) || !Array.isArray(data[0])) return "";
+  return data[0]
+    .map((item) => (Array.isArray(item) && typeof item[0] === "string" ? item[0] : ""))
+    .join("");
+}
+
 async function requestChunk(chunk, sourceLang, targetLang) {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(chunk)}`;
-
   let lastStatus = 0;
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    const response = await fetch(url, { cache: "no-store" });
-    if (response.ok) {
-      const data = await response.json();
-      return (data[0] || []).map((item) => item[0]).join("");
-    }
+  let lastError = null;
 
-    lastStatus = response.status;
-    if (!isRetryableStatus(response.status) || attempt === MAX_RETRIES - 1) {
-      break;
-    }
+  for (const base of TRANSLATE_HOSTS) {
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+      try {
+        const response = await fetchWithTimeout(
+          buildTranslateUrl(base, chunk, sourceLang, targetLang),
+          { cache: "no-store" }
+        );
 
-    // Sunucu Retry-After gönderdiyse ona uy (en fazla 8 sn)
-    let delay = BASE_DELAY_MS * Math.pow(2, attempt) + Math.random() * 250;
-    const retryAfter = response.headers.get("Retry-After");
-    if (retryAfter) {
-      const seconds = Number(retryAfter);
-      if (Number.isFinite(seconds) && seconds > 0) {
-        delay = Math.min(seconds * 1000, 8000);
+        if (response.ok) {
+          const data = await response.json();
+          const text = parseTranslation(data);
+          if (text) return text;
+          lastError = new Error("Çeviri boş döndü.");
+          break; // boş yanıt: diğer sunucuyu dene
+        }
+
+        lastStatus = response.status;
+        if (!isRetryableStatus(response.status)) break;
+
+        let delay = BASE_DELAY_MS * Math.pow(2, attempt) + Math.random() * 250;
+        const retryAfter = response.headers.get("Retry-After");
+        if (retryAfter) {
+          const seconds = Number(retryAfter);
+          if (Number.isFinite(seconds) && seconds > 0) {
+            delay = Math.min(seconds * 1000, 8000);
+          }
+        }
+        await sleep(delay);
+      } catch (err) {
+        lastError = err;
+        if (attempt < MAX_RETRIES - 1) {
+          await sleep(BASE_DELAY_MS * Math.pow(2, attempt) + Math.random() * 250);
+        }
       }
     }
-    await sleep(delay);
+
+    // 429 dışındaki hatalarda ikinci sunucuyu denemeye gerek yok
+    if (lastStatus !== 429 && !lastError) break;
   }
 
   if (lastStatus === 429) {
     throw new Error("Çeviri servisi şu an çok yoğun (429). Lütfen birkaç saniye sonra tekrar deneyin.");
   }
-  throw new Error(`Çeviri isteği başarısız (${lastStatus || "ağ hatası"})`);
+  if (lastStatus) {
+    throw new Error(`Çeviri isteği başarısız (${lastStatus}). Lütfen tekrar deneyin.`);
+  }
+  if (lastError && lastError.message && /boş/i.test(lastError.message)) {
+    throw lastError;
+  }
+  throw new Error("Çeviri servisine ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.");
 }
 
 async function translateText(text, sourceLang, targetLang) {
-  const clean = (text || "").trim();
+  const clean = String(text || "").trim();
   if (!clean) return "";
+
+  if (clean.length > MAX_TEXT_LENGTH) {
+    throw new Error(`Metin çok uzun. En fazla ${MAX_TEXT_LENGTH} karakter çevrilebilir.`);
+  }
 
   const key = cacheKey(sourceLang, targetLang, clean);
 
   const cached = translationCache.get(key);
-  if (cached && cached.expires > Date.now()) {
-    return cached.value;
-  }
-  if (cached) {
-    translationCache.delete(key);
-  }
+  if (cached && cached.expires > Date.now()) return cached.value;
+  if (cached) translationCache.delete(key);
 
   // Aynı metin aynı anda istenirse tek istek yap
-  if (pendingTranslations.has(key)) {
-    return pendingTranslations.get(key);
-  }
+  if (pendingTranslations.has(key)) return pendingTranslations.get(key);
 
   const job = (async () => {
     const chunks = chunkText(clean);
@@ -128,10 +169,7 @@ async function translateText(text, sourceLang, targetLang) {
     for (let i = 0; i < chunks.length; i++) {
       const translated = await requestChunk(chunks[i], sourceLang, targetLang);
       results.push(translated);
-      // Parçalar arasında kısa bekleme (rate limit'e yakalanmamak için)
-      if (i < chunks.length - 1) {
-        await sleep(120);
-      }
+      if (i < chunks.length - 1) await sleep(120);
     }
     const value = results.join(" ").trim();
     translationCache.set(key, { value, expires: Date.now() + CACHE_TTL_MS });
@@ -146,6 +184,7 @@ async function translateText(text, sourceLang, targetLang) {
   }
 }
 
+/* ---------- Sayfa üzeri bildirim / rozet ---------- */
 async function showToast(tabId, message, isError = false) {
   try {
     await chrome.scripting.executeScript({
@@ -176,15 +215,30 @@ async function showToast(tabId, message, isError = false) {
       }
     });
   } catch (_) {
-    // Sayfada script çalıştırılamıyorsa (chrome:// vb.) sessizce geç
+    // chrome://, edge:// gibi sayfalarda enjeksiyon yapılamaz
   }
 }
 
-async function speakInTab(tabId, text, settings) {
+async function flashBadge(tabId, text = "!") {
+  try {
+    if (chrome.action && chrome.action.setBadgeBackgroundColor) {
+      await chrome.action.setBadgeBackgroundColor({ color: "#c0392b" });
+    }
+    await chrome.action.setBadgeText({ tabId, text });
+    setTimeout(async () => {
+      try {
+        await chrome.action.setBadgeText({ tabId, text: "" });
+      } catch (_) {}
+    }, 4000);
+  } catch (_) {}
+}
+
+/* ---------- Sekmeye enjekte ederek okuma (yedek yol) ---------- */
+async function speakInTab(tabId, text, settings, speechId = "") {
   await chrome.scripting.executeScript({
     target: { tabId },
-    args: [text, settings],
-    func: async (textToSpeak, opts) => {
+    args: [text, settings, speechId],
+    func: async (textToSpeak, opts, id) => {
       function pickVoice(voices, voiceURI, voiceLang, targetLang) {
         if (voiceURI) {
           const exact = voices.find((v) => v.voiceURI === voiceURI || v.name === voiceURI);
@@ -195,6 +249,11 @@ async function speakInTab(tabId, text, settings) {
         if (langMatches.length > 0) {
           const local = langMatches.find((v) => v.localService);
           return local || langMatches[0];
+        }
+        const target = (targetLang || "tr").toLowerCase();
+        const targetMatches = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith(target));
+        if (targetMatches.length > 0) {
+          return targetMatches.find((v) => v.localService) || targetMatches[0];
         }
         return null;
       }
@@ -218,8 +277,15 @@ async function speakInTab(tabId, text, settings) {
         });
       }
 
+      function notifyFinished() {
+        try {
+          const p = chrome.runtime.sendMessage({ type: "SPEECH_FINISHED", id });
+          if (p && p.catch) p.catch(() => {});
+        } catch (_) {}
+      }
+
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(textToSpeak);
+      const utterance = new SpeechSynthesisUtterance(String(textToSpeak || ""));
       const target = opts.targetLang || "tr";
       utterance.lang = target;
       utterance.rate = typeof opts.rate === "number" ? opts.rate : 1.0;
@@ -233,6 +299,8 @@ async function speakInTab(tabId, text, settings) {
         utterance.lang = chosen.lang || target;
       }
 
+      utterance.onend = notifyFinished;
+      utterance.onerror = notifyFinished;
       window.speechSynthesis.speak(utterance);
     }
   });
@@ -256,61 +324,192 @@ async function getSelectionFromTab(tabId) {
   return results && results[0] ? results[0].result || "" : "";
 }
 
+/* ---------- Offscreen seslendirme ---------- */
+let creatingOffscreen = null;
+
+async function ensureOffscreen() {
+  if (!chrome.offscreen || !chrome.offscreen.createDocument) {
+    throw new Error("Offscreen API desteklenmiyor.");
+  }
+
+  if (typeof chrome.offscreen.hasDocument === "function") {
+    const exists = await chrome.offscreen.hasDocument();
+    if (exists) return;
+  }
+
+  if (creatingOffscreen) {
+    await creatingOffscreen;
+    return;
+  }
+
+  creatingOffscreen = (async () => {
+    try {
+      await chrome.offscreen.createDocument({
+        url: "offscreen.html",
+        reasons: ["AUDIO_PLAYBACK"],
+        justification: "Metni sesli okumak için"
+      });
+    } catch (err) {
+      const msg = String((err && err.message) || err);
+      if (!/single offscreen|already exists/i.test(msg)) throw err;
+    }
+  })();
+
+  try {
+    await creatingOffscreen;
+  } finally {
+    creatingOffscreen = null;
+  }
+}
+
+async function speakText(text, overrides = {}) {
+  const clean = String(text || "").trim();
+  if (!clean) return { ok: false, error: "Metin boş." };
+
+  const settings = { ...(await getSettings()), ...(overrides || {}) };
+  const speechId = makeSpeechId();
+
+  // 1) Tercih edilen yol: offscreen belgesi (popup kapansa da okuma sürer)
+  if (chrome.offscreen && chrome.offscreen.createDocument) {
+    try {
+      await ensureOffscreen();
+      const response = await chrome.runtime.sendMessage({
+        target: "offscreen",
+        type: "SPEAK",
+        id: speechId,
+        text: clean,
+        settings
+      });
+      if (response && response.ok) return { ok: true, mode: "offscreen", id: speechId };
+      throw new Error((response && response.error) || "Offscreen okuma başarısız.");
+    } catch (err) {
+      console.warn("Offscreen okuma başarısız, sekmeye geçiliyor:", err);
+      try {
+        if (chrome.offscreen.closeDocument) await chrome.offscreen.closeDocument();
+      } catch (_) {}
+    }
+  }
+
+  // 2) Yedek: aktif sekmeye enjekte et
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab && tab.id) {
+      await speakInTab(tab.id, clean, settings, speechId);
+      return { ok: true, mode: "tab", id: speechId };
+    }
+  } catch (err) {
+    console.warn("Sekmede okuma başarısız:", err);
+  }
+
+  return { ok: false, error: "Sesli okuma başlatılamadı. Bu sayfada izin olmayabilir." };
+}
+
+async function stopSpeakingEverywhere() {
+  if (chrome.offscreen) {
+    try {
+      await chrome.runtime.sendMessage({ target: "offscreen", type: "STOP" });
+    } catch (_) {
+      // Offscreen belgesi yoksa mesaj reddedilir; sorun değil
+    }
+  }
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab && tab.id) await stopInTab(tab.id);
+  } catch (_) {}
+}
+
+/* ---------- Çevir ve oku akışı ---------- */
 async function translateAndSpeakSelection(tab, fallbackText = "") {
   if (!tab || !tab.id) return;
+
   const settings = await getSettings();
   if (!settings.enabled) {
     await showToast(tab.id, "Eklenti kapalı. Açmak için eklenti simgesine tıklayın.", true);
     return;
   }
+
   try {
-    let selectedText = await getSelectionFromTab(tab.id);
-    if (!selectedText && fallbackText) {
-      selectedText = fallbackText.trim();
-    }
+    let selectedText = "";
+    try {
+      selectedText = await getSelectionFromTab(tab.id);
+    } catch (_) {}
+    if (!selectedText && fallbackText) selectedText = String(fallbackText).trim();
     if (!selectedText) {
       await showToast(tab.id, "Önce sayfada bir metin seçin.", true);
       return;
     }
+
     await showToast(tab.id, "Çevriliyor...");
     const translated = await translateText(selectedText, settings.sourceLang, settings.targetLang);
     if (!translated) {
       await showToast(tab.id, "Çeviri boş döndü.", true);
       return;
     }
-    await speakInTab(tab.id, translated, settings);
+
+    const result = await speakText(translated, settings);
+    if (!result.ok) throw new Error(result.error || "Ses başlatılamadı.");
   } catch (error) {
     console.error("Çeviri/okuma hatası:", error);
     await showToast(tab.id, "Hata: " + (error && error.message ? error.message : "İşlem başarısız."), true);
+    await flashBadge(tab.id);
   }
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
-  chrome.contextMenus.create({
-    id: "translateAndSpeak",
-    title: "Seçili metni çevir ve oku",
-    contexts: ["selection"]
-  });
-  chrome.contextMenus.create({
-    id: "stopSpeaking",
-    title: "Okumayı durdur",
-    contexts: ["all"]
-  });
+/* ---------- Menüler ---------- */
+async function ensureMenus() {
+  try {
+    await chrome.contextMenus.removeAll();
+  } catch (_) {}
 
-  const existing = await chrome.storage.sync.get(null);
-  const toSet = {};
-  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
-    if (existing[k] === undefined) toSet[k] = v;
+  try {
+    chrome.contextMenus.create({
+      id: "translateAndSpeak",
+      title: "Seçili metni çevir ve oku",
+      contexts: ["selection"]
+    });
+    chrome.contextMenus.create({
+      id: "stopSpeaking",
+      title: "Okumayı durdur",
+      contexts: ["all"]
+    });
+  } catch (err) {
+    console.warn("Bağlam menüsü oluşturulamadı:", err);
   }
-  if (Object.keys(toSet).length > 0) {
-    await chrome.storage.sync.set(toSet);
-  }
+}
+
+async function seedSettings() {
+  try {
+    const local = await chrome.storage.local.get(null);
+    let sync = {};
+    try {
+      sync = await chrome.storage.sync.get(null);
+    } catch (_) {}
+
+    // Eski sürümlerde sync'te tutulan ayarları local'e taşı
+    const merged = {};
+    for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
+      if (local[k] !== undefined) merged[k] = local[k];
+      else if (sync && sync[k] !== undefined) merged[k] = sync[k];
+      else merged[k] = v;
+    }
+    await chrome.storage.local.set(merged);
+  } catch (_) {}
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  await ensureMenus();
+  await seedSettings();
+});
+
+chrome.runtime.onStartup.addListener(async () => {
+  await ensureMenus();
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!tab || !tab.id) return;
   if (info.menuItemId === "stopSpeaking") {
-    await stopInTab(tab.id);
+    await stopSpeakingEverywhere();
     return;
   }
   if (info.menuItemId === "translateAndSpeak") {
@@ -320,29 +519,49 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
 chrome.commands.onCommand.addListener(async (command) => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !tab.id) return;
   if (command === "stop-speaking") {
-    await stopInTab(tab.id);
+    await stopSpeakingEverywhere();
     return;
   }
-  if (command === "translate-and-speak") {
+  if (command === "translate-and-speak" && tab && tab.id) {
     await translateAndSpeakSelection(tab);
   }
 });
 
+/* ---------- Mesajlar ---------- */
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!message || typeof message !== "object") return false;
+
+  // Okuma bitince popup'a haber ver
+  if (message.type === "SPEECH_FINISHED") {
+    try {
+      const p = chrome.runtime.sendMessage({
+        target: "popup",
+        type: "SPEECH_FINISHED",
+        id: message.id || null
+      });
+      if (p && p.catch) p.catch(() => {});
+    } catch (_) {}
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message.target && message.target !== "background") return false;
+
   (async () => {
     try {
       if (message.type === "GET_SETTINGS") {
         sendResponse({ ok: true, settings: await getSettings() });
         return;
       }
+
       if (message.type === "SAVE_SETTINGS") {
         const next = { ...DEFAULT_SETTINGS, ...(message.settings || {}) };
-        await chrome.storage.sync.set(next);
+        await chrome.storage.local.set(next);
         sendResponse({ ok: true, settings: next });
         return;
       }
+
       if (message.type === "TRANSLATE_TEXT") {
         const settings = await getSettings();
         const sourceLang = message.sourceLang || settings.sourceLang;
@@ -351,27 +570,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         sendResponse({ ok: true, translated });
         return;
       }
-      if (message.type === "SPEAK_IN_ACTIVE_TAB") {
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        if (!tab || !tab.id) {
-          sendResponse({ ok: false, error: "Aktif sekme bulunamadı." });
-          return;
-        }
-        const settings = await getSettings();
-        await speakInTab(tab.id, message.text || "", { ...settings, ...(message.settings || {}) });
+
+      if (message.type === "SPEAK_TEXT") {
+        const result = await speakText(message.text || "", message.settings || {});
+        sendResponse(result);
+        return;
+      }
+
+      if (message.type === "STOP_SPEAKING") {
+        await stopSpeakingEverywhere();
         sendResponse({ ok: true });
         return;
       }
-      if (message.type === "STOP_IN_ACTIVE_TAB") {
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        if (!tab || !tab.id) {
-          sendResponse({ ok: false, error: "Aktif sekme bulunamadı." });
-          return;
-        }
-        await stopInTab(tab.id);
-        sendResponse({ ok: true });
-        return;
-      }
+
       if (message.type === "GET_SELECTION") {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (!tab || !tab.id) {
@@ -382,11 +593,26 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         sendResponse({ ok: true, text });
         return;
       }
+
+      // Eski sürümlerle uyumluluk
+      if (message.type === "SPEAK_IN_ACTIVE_TAB") {
+        const result = await speakText(message.text || "", message.settings || {});
+        sendResponse(result);
+        return;
+      }
+
+      if (message.type === "STOP_IN_ACTIVE_TAB") {
+        await stopSpeakingEverywhere();
+        sendResponse({ ok: true });
+        return;
+      }
+
       sendResponse({ ok: false, error: "Bilinmeyen istek." });
     } catch (error) {
       console.error("Mesaj işleme hatası:", error);
       sendResponse({ ok: false, error: error && error.message ? error.message : String(error) });
     }
   })();
+
   return true;
 });

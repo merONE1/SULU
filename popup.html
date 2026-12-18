@@ -75,50 +75,49 @@
 
       <div class="field-row">
         <div class="field">
-          <label for="sourceLang">Kaynak Dil</label>
-          <div class="select-wrap">
-            <select id="sourceLang">
-              <option value="auto" selected>Otomatik algıla</option>
-              <option value="en">İngilizce</option>
-              <option value="tr">Türkçe</option>
-              <option value="de">Almanca</option>
-              <option value="fr">Fransızca</option>
-              <option value="es">İspanyolca</option>
-              <option value="it">İtalyanca</option>
-              <option value="ru">Rusça</option>
-              <option value="ar">Arapça</option>
-              <option value="ja">Japonca</option>
-              <option value="ko">Korece</option>
-              <option value="zh-CN">Çince</option>
-              <option value="pt">Portekizce</option>
-              <option value="nl">Flemenkçe</option>
-              <option value="pl">Lehçe</option>
-              <option value="el">Yunanca</option>
-              <option value="hi">Hintçe</option>
-            </select>
+          <label class="field-label">Kaynak Dil</label>
+          <div class="lang-picker" id="sourceLangPicker">
+            <button type="button" class="lang-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <svg class="icon-search" viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <span class="lang-trigger-label">Otomatik algıla</span>
+              <span class="lang-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="lang-menu" hidden>
+              <div class="lang-search">
+                <svg class="icon-search" viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <input type="text" class="lang-search-input" placeholder="Dil ara..." autocomplete="off" spellcheck="false">
+              </div>
+              <ul class="lang-list" role="listbox"></ul>
+            </div>
           </div>
         </div>
         <div class="field">
-          <label for="targetLang">Hedef Dil</label>
-          <div class="select-wrap">
-            <select id="targetLang">
-              <option value="tr" selected>Türkçe</option>
-              <option value="en">İngilizce</option>
-              <option value="de">Almanca</option>
-              <option value="fr">Fransızca</option>
-              <option value="es">İspanyolca</option>
-              <option value="it">İtalyanca</option>
-              <option value="ru">Rusça</option>
-              <option value="ar">Arapça</option>
-              <option value="ja">Japonca</option>
-              <option value="ko">Korece</option>
-              <option value="zh-CN">Çince</option>
-              <option value="pt">Portekizce</option>
-              <option value="nl">Flemenkçe</option>
-              <option value="pl">Lehçe</option>
-              <option value="el">Yunanca</option>
-              <option value="hi">Hintçe</option>
-            </select>
+          <label class="field-label">Hedef Dil</label>
+          <div class="lang-picker" id="targetLangPicker">
+            <button type="button" class="lang-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <svg class="icon-search" viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <span class="lang-trigger-label">Türkçe</span>
+              <span class="lang-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="lang-menu" hidden>
+              <div class="lang-search">
+                <svg class="icon-search" viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <input type="text" class="lang-search-input" placeholder="Dil ara..." autocomplete="off" spellcheck="false">
+              </div>
+              <ul class="lang-list" role="listbox"></ul>
+            </div>
           </div>
         </div>
       </div>
@@ -138,7 +137,7 @@
         <label for="sourceText">Metin</label>
         <button class="link-btn" id="grabSelectionBtn" type="button">Seçili metni al</button>
       </div>
-      <textarea id="sourceText" rows="3" placeholder="Çevirmek istediğiniz metni yazın veya sayfadan seçili metni alın..."></textarea>
+      <textarea id="sourceText" rows="3" maxlength="5000" placeholder="Çevirmek istediğiniz metni yazın veya sayfadan seçili metni alın..."></textarea>
       <div class="output" id="outputBox">
         <div class="output-label">Çeviri</div>
         <div class="output-text" id="translatedText">Çeviri burada görünecek.</div>

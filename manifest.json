@@ -1,10 +1,13 @@
-﻿{
+{
   "manifest_version": 3,
   "name": "Manifest - Çevir ve Oku",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Seçili metni istediğiniz dile çevirir ve seçtiğiniz sesle okur.",
-  "permissions": ["contextMenus", "activeTab", "scripting", "storage"],
-  "host_permissions": ["https://translate.googleapis.com/*"],
+  "permissions": ["contextMenus", "activeTab", "scripting", "storage", "offscreen"],
+  "host_permissions": [
+    "https://translate.googleapis.com/*",
+    "https://translate.google.com/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },

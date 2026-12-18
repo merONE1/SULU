@@ -9,9 +9,10 @@ Seçili metni istediğiniz dile çeviren ve sesli okuyan Manifest V3 tarayıcı 
   - Aç/kapat anahtarı (eklenti istenildiğinde kapatılabilir)
   - Ses seviyesi (ortadaki döner tekerlek)
   - Ses seçimi (sistemde yüklü sesler)
-  - Kaynak / hedef dil seçimi
+  - **Aranabilir dil seçimi:** Kaynak ve hedef dil için arama ikonlu açılır liste; yazarak dil arayabilirsiniz (Türkçe/İngilizce adlar ve dil kodlarıyla)
   - Okuma hızı ayarı
   - Metin girip çevirme ve okutma
+- **Kararlı seslendirme:** Okuma, gizli (offscreen) belge üzerinden yapılır; popup kapansa bile okuma sürer.
 - **Kısayollar:**
   - `Ctrl+Shift+Y`: Seçili metni çevir ve oku
   - `Ctrl+Shift+U`: Okumayı durdur
@@ -25,19 +26,33 @@ Seçili metni istediğiniz dile çeviren ve sesli okuyan Manifest V3 tarayıcı 
 4. **Paketlenmemiş öğe yükle** / **Load unpacked** ile proje klasörünü seçin.
 5. Bir sayfada metin seçip sağ tıklayın: **Seçili metni çevir ve oku**.
 
+## Kararlılık Önlemleri
+
+- **Zaman aşımı:** Çeviri istekleri 12 saniyede zaman aşımına uğrar; takılı kalmaz.
+- **Yeniden deneme:** 429 / 5xx ve ağ hatalarında artan beklemeyle 3 deneme; `Retry-After` desteği.
+- **Yedek sunucu:** İlk uç nokta 429 verirse `translate.google.com` üzerinden tekrar denenir.
+- **Önbellek:** Aynı metin + dil çifti 30 dakika boyunca tekrar istek atmadan döner.
+- **Eşzamanlı istek birleştirme:** Aynı çeviri aynı anda istenirse tek istek yapılır.
+- **Metin sınırı:** En fazla 5000 karakter (uzun metinler güvenli şekilde parçalara bölünür).
+- **Okuma kimliği:** Her okumaya kimlik verilir; eski okumaların bitiş mesajları yeni okumayı etkilemez.
+- **Hata görünürlüğü:** Sayfada bildirim gösterilemeyen durumlarda eklenti simgesinde rozet çıkar.
+
 ## Notlar
 
-- Çeviri için `https://translate.googleapis.com` uç noktası kullanılır (internet bağlantısı gerekir).
-- Çok sık çeviri yapıldığında servis **429 (çok yoğun)** dönebilir. Eklenti otomatik olarak birkaç kez yeniden dener ve sonuçları 30 dakika önbelleğe alır; yine olursa birkaç saniye bekleyip tekrar deneyin.
+- Çeviri için `https://translate.googleapis.com` (yedek: `https://translate.google.com`) uç noktası kullanılır (internet bağlantısı gerekir).
+- Çok sık çeviri yapıldığında servis **429 (çok yoğun)** dönebilir. Eklenti otomatik yeniden dener ve sonuçları önbelleğe alır; yine olursa birkaç saniye bekleyip tekrar deneyin.
 - Sesler, işletim sisteminizde ve tarayıcınızda yüklü TTS seslerine bağlıdır.
 - Ses listesindeki "Kadın / Erkek" etiketi ses adına göre tahmini gösterilir.
+- Offscreen API desteklenmeyen çok eski tarayıcılarda okuma aktif sekmeye enjekte edilerek yapılır.
 
 ## Dosya Yapısı
 
 ```text
 .
 ├── manifest.json      # Eklenti yapılandırması (MV3)
-├── background.js      # Arka plan (menü, çeviri, okuma)
+├── background.js      # Arka plan (menü, çeviri, okuma yönetimi)
+├── offscreen.html     # Gizli seslendirme belgesi
+├── offscreen.js       # Seslendirme motoru
 ├── popup.html         # Popup arayüzü
 ├── popup.css          # Popup stili
 ├── popup.js           # Popup mantığı
