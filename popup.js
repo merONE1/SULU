@@ -1,4 +1,5 @@
 const DEFAULT_SETTINGS = {
+  enabled: true,
   targetLang: "tr",
   sourceLang: "auto",
   rate: 1.0,
@@ -33,7 +34,9 @@ let dragging = false;
 let lastPointerAngle = null;
 
 const els = {
+  app: document.querySelector(".app"),
   statusPill: document.getElementById("statusPill"),
+  enabledToggle: document.getElementById("enabledToggle"),
   volumeKnob: document.getElementById("volumeKnob"),
   knobArc: document.getElementById("knobArc"),
   knobIndicator: document.getElementById("knobIndicator"),
@@ -289,11 +292,23 @@ async function loadSettings() {
 }
 
 function applySettingsToUI() {
+  els.enabledToggle.checked = settings.enabled !== false;
   els.sourceLang.value = settings.sourceLang || "auto";
   els.targetLang.value = settings.targetLang || "tr";
   els.rateRange.value = String(settings.rate ?? 1.0);
   syncRateUI();
   renderKnob((settings.volume ?? 1) * 100);
+  syncEnabledUI();
+}
+
+function syncEnabledUI() {
+  const on = settings.enabled !== false;
+  els.app.classList.toggle("is-disabled", !on);
+  if (!on) {
+    setStatus("Kapalı");
+  } else {
+    setStatus("Hazır");
+  }
 }
 
 function syncRateUI() {
@@ -314,6 +329,7 @@ function persistSettings() {
 }
 
 function readSettingsFromUI() {
+  settings.enabled = els.enabledToggle.checked;
   settings.sourceLang = els.sourceLang.value;
   settings.targetLang = els.targetLang.value;
   settings.rate = parseFloat(els.rateRange.value);
@@ -335,6 +351,10 @@ function showTranslated(text) {
 }
 
 async function grabSelection() {
+  if (!settings.enabled) {
+    setStatus("Eklenti kapalı", "error");
+    return;
+  }
   setStatus("Seçim alınıyor...", "busy");
   const res = await sendMessage({ type: "GET_SELECTION" });
   if (res.ok && res.text) {
@@ -348,6 +368,11 @@ async function grabSelection() {
 async function translateAndSpeak() {
   readSettingsFromUI();
   persistSettings();
+
+  if (!settings.enabled) {
+    setStatus("Eklenti kapalı", "error");
+    return;
+  }
 
   let text = getActiveText();
   if (!text) {
@@ -442,6 +467,19 @@ async function stopSpeaking() {
 
 /* ---------- Wire up ---------- */
 function bindEvents() {
+  els.enabledToggle.addEventListener("change", async () => {
+    readSettingsFromUI();
+    syncEnabledUI();
+    persistSettings();
+    if (!settings.enabled) {
+      window.speechSynthesis.cancel();
+      await sendMessage({ type: "STOP_IN_ACTIVE_TAB" });
+      setStatus("Kapalı");
+    } else {
+      setStatus("Hazır");
+    }
+  });
+
   els.volumeKnob.addEventListener("pointerdown", onPointerDown);
   els.volumeKnob.addEventListener("pointermove", onPointerMove);
   els.volumeKnob.addEventListener("pointerup", onPointerUp);
@@ -500,7 +538,7 @@ async function init() {
   waitForVoices();
   // Ensure knob reflects loaded volume
   renderKnob((settings.volume ?? 1) * 100);
-  setStatus("Hazır");
+  syncEnabledUI();
 }
 
 document.addEventListener("DOMContentLoaded", init);

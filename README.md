@@ -6,6 +6,7 @@ Seçili metni istediğiniz dile çeviren ve sesli okuyan Manifest V3 tarayıcı 
 
 - **Sağ tık menüsü:** Sayfada seçtiğiniz metni çevirir ve okur.
 - **Popup arayüz:** Eklenti simgesine tıklayınca açılan panelden:
+  - Aç/kapat anahtarı (eklenti istenildiğinde kapatılabilir)
   - Ses seviyesi (ortadaki döner tekerlek)
   - Ses seçimi (sistemde yüklü sesler)
   - Kaynak / hedef dil seçimi

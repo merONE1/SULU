@@ -1,4 +1,5 @@
 const DEFAULT_SETTINGS = {
+  enabled: true,
   targetLang: "tr",
   sourceLang: "auto",
   rate: 1.0,
@@ -178,6 +179,10 @@ async function getSelectionFromTab(tabId) {
 async function translateAndSpeakSelection(tab, fallbackText = "") {
   if (!tab || !tab.id) return;
   const settings = await getSettings();
+  if (!settings.enabled) {
+    await showToast(tab.id, "Eklenti kapalı. Açmak için eklenti simgesine tıklayın.", true);
+    return;
+  }
   try {
     let selectedText = await getSelectionFromTab(tab.id);
     if (!selectedText && fallbackText) {

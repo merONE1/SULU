@@ -126,6 +126,82 @@ body {
   color: #c9ebff;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Toggle */
+.toggle {
+  position: relative;
+  display: inline-flex;
+  width: 46px;
+  height: 26px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.toggle-slider {
+  position: absolute;
+  inset: 0;
+  background: rgba(120, 150, 180, 0.28);
+  border: 1px solid rgba(140, 170, 200, 0.25);
+  border-radius: 999px;
+  transition: all 0.2s ease;
+}
+
+.toggle-slider::before {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  left: 2px;
+  top: 2px;
+  border-radius: 50%;
+  background: #d7e6f5;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.toggle input:checked + .toggle-slider {
+  background: linear-gradient(180deg, #4fa3ff 0%, #2f74df 100%);
+  border-color: rgba(130, 200, 255, 0.45);
+  box-shadow: 0 0 10px rgba(70, 150, 255, 0.35);
+}
+
+.toggle input:checked + .toggle-slider::before {
+  transform: translateX(20px);
+  background: #ffffff;
+}
+
+.toggle input:focus-visible + .toggle-slider {
+  box-shadow: 0 0 0 3px rgba(110, 203, 255, 0.25);
+}
+
+/* Disabled state */
+.app.is-disabled .knob-section,
+.app.is-disabled .controls,
+.app.is-disabled .text-panel,
+.app.is-disabled .actions {
+  opacity: 0.45;
+  filter: saturate(0.4);
+}
+
+.app.is-disabled .header-pill {
+  background: rgba(255, 122, 138, 0.1);
+  color: #ffb0ba;
+  border-color: rgba(255, 122, 138, 0.2);
+}
+
 /* Knob section */
 .knob-section {
   text-align: center;
