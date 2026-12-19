@@ -191,10 +191,10 @@ async function showToast(tabId, message, isError = false) {
       target: { tabId },
       args: [message, isError],
       func: (msg, err) => {
-        const existing = document.getElementById("__manifest_toast__");
+        const existing = document.getElementById("__sulu_toast__");
         if (existing) existing.remove();
         const el = document.createElement("div");
-        el.id = "__manifest_toast__";
+        el.id = "__sulu_toast__";
         el.textContent = msg;
         Object.assign(el.style, {
           position: "fixed",

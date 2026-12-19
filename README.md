@@ -1,6 +1,8 @@
-# Manifest - Çevir ve Oku
+# SULU - Çevir ve Oku
 
 Seçili metni istediğiniz dile çeviren ve sesli okuyan Manifest V3 tarayıcı eklentisi (Edge / Chrome).
+
+> Depo: https://github.com/merONE1/SULU
 
 ## Özellikler
 
