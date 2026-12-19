@@ -3,9 +3,9 @@
 Bu klasörde mağaza başvurusu için hazırlanan tüm metinler ve görseller bulunur.
 
 ## Hazır paket
-- Yükleme dosyası: `dist/sulu-2.3.0.zip` (depo dışında tutulur, GitHub Releases'e eklenir)
-- Sürüm: `2.3.0`
-- Paket içeriği: `manifest.json`, `background.js`, `offscreen.html`, `offscreen.js`, `popup.html`, `popup.css`, `popup.js`, `icons/`, `_locales/tr/messages.json`
+- Yükleme dosyası: `dist/sulu-2.3.1.zip` (depo dışında tutulur, GitHub Releases'e eklenir)
+- Sürüm: `2.3.1`
+- Paket içeriği: `manifest.json`, `shared.js`, `background.js`, `offscreen.html`, `offscreen.js`, `popup.html`, `popup.css`, `popup.js`, `icons/`, `_locales/tr/messages.json`
 - Dil: `tr` (paket Türkçe yerelleştirilmiş olduğu için Partner Center'da listeleme dili olarak Türkçe görünür)
 
 ## Mağaza görselleri
@@ -60,7 +60,7 @@ SULU, kullanıcının seçtiği veya yazdığı metni istediği dile çevirmek v
 
 1. https://partner.microsoft.com/dashboard/microsoftedge/public/login adresine Microsoft hesabınızla (veya GitHub hesabınızla) giriş yapın. Hesabınız yoksa **Microsoft Edge programına kaydolun** (ücretsiz, bireysel hesap yeterli).
 2. Partner Center'da **Create new extension** / **Yeni uzantı oluştur** düğmesine basın.
-3. **Paket yükleme:** `dist/sulu-2.3.0.zip` dosyasını sürükleyip bırakın veya seçin. Doğrulama hatası olmamalı.
+3. **Paket yükleme:** `dist/sulu-2.3.1.zip` dosyasını sürükleyip bırakın veya seçin. Doğrulama hatası olmamalı.
 4. **Availability (Kullanılabilirlik):** Visibility = **Public**, Markets = **All markets** (varsayılan). Kaydet ve devam et.
 5. **Properties (Özellikler):**
    - Category: **Productivity / Verimlilik**
@@ -82,7 +82,7 @@ SULU, kullanıcının seçtiği veya yazdığı metni istediği dile çevirmek v
 # 2) Chrome Web Store (Tek seferlik 5 USD geliştirici ücreti)
 
 1. https://chrome.google.com/webstore/devconsole adresine Google hesabınızla giriş yapın ve geliştirici olarak kaydolun (tek seferlik 5 USD ücret).
-2. **New item** → `dist/sulu-2.3.0.zip` dosyasını yükleyin.
+2. **New item** → `dist/sulu-2.3.1.zip` dosyasını yükleyin.
 3. **Store listing:** Dil olarak Türkçe seçin (veya varsayılan İngilizce ise `store/listing-en.md` kullanın); açıklama, kategori (Productivity), logo ve ekran görüntülerini yükleyin.
 4. **Privacy practices:**
    - Single purpose: yukarıdaki "Tek amaç" metni.

@@ -1,73 +1,4 @@
-const DEFAULT_SETTINGS = {
-  enabled: true,
-  targetLang: "tr",
-  sourceLang: "auto",
-  rate: 1.0,
-  pitch: 1.0,
-  volume: 1.0,
-  voiceURI: "",
-  voiceLang: "tr"
-};
-
-const MAX_TEXT_LENGTH = 5000;
-
-const LANGUAGES = [
-  { code: "auto", name: "Otomatik algıla", alias: "auto detect otomatik", auto: true },
-  { code: "tr", name: "Türkçe", alias: "turkish turkce" },
-  { code: "en", name: "İngilizce", alias: "english ingilizce" },
-  { code: "de", name: "Almanca", alias: "german deutsch almanca" },
-  { code: "fr", name: "Fransızca", alias: "french francais fransizca" },
-  { code: "es", name: "İspanyolca", alias: "spanish espanol ispanyolca" },
-  { code: "it", name: "İtalyanca", alias: "italian italiano italyanca" },
-  { code: "ru", name: "Rusça", alias: "russian russkiy rusca" },
-  { code: "ar", name: "Arapça", alias: "arabic arapca" },
-  { code: "ja", name: "Japonca", alias: "japanese nihongo japonca" },
-  { code: "ko", name: "Korece", alias: "korean hangugeo korece" },
-  { code: "zh-CN", name: "Çince (Basitleştirilmiş)", alias: "chinese simplified mandarin cince" },
-  { code: "zh-TW", name: "Çince (Geleneksel)", alias: "chinese traditional cince" },
-  { code: "pt", name: "Portekizce", alias: "portuguese portugues portekizce" },
-  { code: "nl", name: "Flemenkçe", alias: "dutch nederlands flemenkce" },
-  { code: "pl", name: "Lehçe", alias: "polish polski lehce" },
-  { code: "el", name: "Yunanca", alias: "greek ellinika yunanca" },
-  { code: "hi", name: "Hintçe", alias: "hindi hintce" },
-  { code: "bg", name: "Bulgarca", alias: "bulgarian bulgarca" },
-  { code: "cs", name: "Çekçe", alias: "czech cestina cekce" },
-  { code: "da", name: "Danca", alias: "danish dansk danca" },
-  { code: "fi", name: "Fince", alias: "finnish suomi finca" },
-  { code: "hu", name: "Macarca", alias: "hungarian magyar macarca" },
-  { code: "id", name: "Endonezce", alias: "indonesian bahasa endonezce" },
-  { code: "ms", name: "Malayca", alias: "malay melayu malayca" },
-  { code: "no", name: "Norveççe", alias: "norwegian norsk norvece" },
-  { code: "ro", name: "Romence", alias: "romanian romana romence" },
-  { code: "sk", name: "Slovakça", alias: "slovak slovencina slovakca" },
-  { code: "sv", name: "İsveççe", alias: "swedish svenska isvecce" },
-  { code: "th", name: "Tayca", alias: "thai tayca" },
-  { code: "uk", name: "Ukraynaca", alias: "ukrainian ukrainska ukraynaca" },
-  { code: "vi", name: "Vietnamca", alias: "vietnamese vietnamca" },
-  { code: "he", name: "İbranice", alias: "hebrew ivrit ibranice" },
-  { code: "fa", name: "Farsça", alias: "persian farsi farsca" },
-  { code: "ur", name: "Urduca", alias: "urdu urduca" },
-  { code: "az", name: "Azerice", alias: "azerbaijani azeri azerice" },
-  { code: "sr", name: "Sırpça", alias: "serbian srpski sirpca" },
-  { code: "hr", name: "Hırvatça", alias: "croatian hrvatski hirvatca" },
-  { code: "sl", name: "Slovence", alias: "slovenian slovenscina slovence" },
-  { code: "lt", name: "Litvanca", alias: "lithuanian lietuviu litvanca" },
-  { code: "lv", name: "Letonca", alias: "latvian latviesu letonca" },
-  { code: "et", name: "Estonca", alias: "estonian eesti estonca" },
-  { code: "ca", name: "Katalanca", alias: "catalan catala katalanca" },
-  { code: "af", name: "Afrikaanca", alias: "afrikaans afrikaanca" },
-  { code: "sw", name: "Svahili", alias: "swahili svahili" },
-  { code: "tl", name: "Filipince", alias: "filipino tagalog filipince" },
-  { code: "ta", name: "Tamilce", alias: "tamil tamilce" },
-  { code: "te", name: "Telugu", alias: "telugu" },
-  { code: "bn", name: "Bengalce", alias: "bengali bengalce" },
-  { code: "gu", name: "Gucaratça", alias: "gujarati gucaratca" },
-  { code: "kn", name: "Kannada", alias: "kannada" },
-  { code: "ml", name: "Malayalam", alias: "malayalam" },
-  { code: "mr", name: "Marathi", alias: "marathi" },
-  { code: "pa", name: "Pencapça", alias: "punjabi pencapca" },
-  { code: "si", name: "Sinhala", alias: "sinhala" }
-];
+/* SULU popup mantığı (shared.js önce yüklenir) */
 
 const FEMALE_HINTS = [
   "female", "kadın", "kadin", "woman", "girl", "zira", "jenny", "aria", "sara", "sarah",
@@ -96,9 +27,12 @@ let speaking = false;
 let speechTimer = null;
 let activeSpeechId = null;
 let localSpeechActive = false;
+let actionSeq = 0;
 const recentlyFinished = new Set();
 let sourcePicker = null;
 let targetPicker = null;
+const SPEECH_TIMEOUT_MIN_MS = 5 * 60 * 1000;
+const SPEECH_TIMEOUT_MAX_MS = 30 * 60 * 1000;
 
 const els = {
   app: document.querySelector(".app"),
@@ -132,18 +66,29 @@ function clamp(n, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
-function sendMessage(payload) {
+function sendMessage(payload, timeoutMs = 30000) {
   return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(res);
+    };
+    timer = setTimeout(() => {
+      finish({ ok: false, code: "TIMEOUT", error: "İşlem zaman aşımına uğradı." });
+    }, timeoutMs);
     try {
       chrome.runtime.sendMessage(payload, (response) => {
         if (chrome.runtime.lastError) {
-          resolve({ ok: false, error: chrome.runtime.lastError.message });
+          finish({ ok: false, error: chrome.runtime.lastError.message });
           return;
         }
-        resolve(response || { ok: false, error: "Yanıt alınamadı." });
+        finish(response || { ok: false, error: "Yanıt alınamadı." });
       });
     } catch (err) {
-      resolve({ ok: false, error: err && err.message ? err.message : String(err) });
+      finish({ ok: false, error: err && err.message ? err.message : String(err) });
     }
   });
 }
@@ -537,22 +482,35 @@ function onKnobKeydown(event) {
 }
 
 /* ---------- Ayarlar ---------- */
+function readSettingsFromUI() {
+  settings.enabled = Boolean(els.enabledToggle.checked);
+  settings.rate = clampNumber(els.rateRange.value, MIN_RATE, MAX_RATE, settings.rate);
+  const selected = els.voiceSelect.options[els.voiceSelect.selectedIndex];
+  settings.voiceURI = selected ? selected.value : "";
+  settings.voiceLang = selected && selected.dataset && selected.dataset.lang
+    ? selected.dataset.lang
+    : settings.targetLang;
+  settings = sanitizeSettings(settings, DEFAULT_SETTINGS);
+}
+
 async function loadSettings() {
-  const res = await sendMessage({ type: "GET_SETTINGS" });
-  if (res.ok && res.settings) {
-    settings = { ...DEFAULT_SETTINGS, ...res.settings };
+  let loaded = null;
+  const res = await sendMessage({ type: "GET_SETTINGS" }, 8000);
+  if (res && res.ok && res.settings) {
+    loaded = res.settings;
   } else {
     try {
-      const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
-      settings = { ...DEFAULT_SETTINGS, ...stored };
+      loaded = await chrome.storage.local.get(SETTINGS_KEYS);
     } catch (_) {
-      settings = { ...DEFAULT_SETTINGS };
+      loaded = null;
     }
   }
+  settings = sanitizeSettings(loaded, DEFAULT_SETTINGS);
   applySettingsToUI();
 }
 
 function applySettingsToUI() {
+  settings = sanitizeSettings(settings, DEFAULT_SETTINGS);
   els.enabledToggle.checked = settings.enabled !== false;
   sourcePicker.setValue(settings.sourceLang || "auto");
   settings.sourceLang = sourcePicker.getValue();
@@ -567,13 +525,16 @@ function applySettingsToUI() {
 function syncEnabledUI() {
   const on = settings.enabled !== false;
   els.app.classList.toggle("is-disabled", !on);
+  els.enabledToggle.checked = on;
+  els.grabSelectionBtn.disabled = !on;
+  els.translateSpeakBtn.disabled = !on || speaking;
   if (!on) setStatus("Kapalı");
-  else setStatus("Hazır");
+  else if (!speaking) setStatus("Hazır");
 }
 
 function syncRateUI() {
   const rate = parseFloat(els.rateRange.value);
-  els.rateValue.textContent = rate.toFixed(1) + "x";
+  els.rateValue.textContent = (Number.isFinite(rate) ? rate : 1).toFixed(1) + "x";
   const min = parseFloat(els.rateRange.min);
   const max = parseFloat(els.rateRange.max);
   const pct = ((rate - min) / (max - min)) * 100;
@@ -581,21 +542,34 @@ function syncRateUI() {
 }
 
 let saveTimer = null;
+let saveDirty = false;
+let saveChain = Promise.resolve();
+
 function persistSettings() {
+  saveDirty = true;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    await sendMessage({ type: "SAVE_SETTINGS", settings });
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    flushSettings();
   }, 250);
 }
 
-function readSettingsFromUI() {
-  settings.enabled = els.enabledToggle.checked;
-  settings.rate = parseFloat(els.rateRange.value);
-  const selected = els.voiceSelect.options[els.voiceSelect.selectedIndex];
-  settings.voiceURI = selected ? selected.value : "";
-  settings.voiceLang = selected && selected.dataset && selected.dataset.lang
-    ? selected.dataset.lang
-    : settings.targetLang;
+function flushSettings() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!saveDirty) return saveChain;
+  saveDirty = false;
+  const payload = sanitizeSettings(settings, DEFAULT_SETTINGS);
+  saveChain = saveChain.then(async () => {
+    const res = await sendMessage({ type: "SAVE_SETTINGS", settings: payload }, 8000);
+    if (!res || !res.ok) {
+      saveDirty = true;
+      if (speaking) setStatus("Ayarlar kaydedilemedi", "error");
+    }
+  }).catch(() => {
+    saveDirty = true;
+  });
+  return saveChain;
 }
 
 /* ---------- Eylemler ---------- */
@@ -609,16 +583,158 @@ function showTranslated(text) {
   els.translatedText.classList.toggle("placeholder", !t);
 }
 
-function setSpeaking(value) {
+function speechWatchdogMs(length, rate) {
+  const chars = Math.max(0, Number(length) || 0);
+  const speed = Math.max(MIN_RATE, Number(rate) || 1);
+  const estimated = 15000 + (chars * 400) / speed;
+  return Math.min(SPEECH_TIMEOUT_MAX_MS, Math.max(SPEECH_TIMEOUT_MIN_MS, Math.ceil(estimated)));
+}
+
+function setSpeaking(value, watchdogMs) {
   speaking = Boolean(value);
   clearTimeout(speechTimer);
+  speechTimer = null;
   if (speaking) {
     els.translateSpeakBtn.disabled = true;
     setStatus("Okunuyor...", "busy");
-    speechTimer = setTimeout(() => setSpeaking(false), 5 * 60 * 1000);
+    const ms = Math.min(
+      SPEECH_TIMEOUT_MAX_MS,
+      Math.max(SPEECH_TIMEOUT_MIN_MS, Number(watchdogMs) || SPEECH_TIMEOUT_MIN_MS)
+    );
+    speechTimer = setTimeout(() => {
+      speechTimer = null;
+      if (!speaking) return;
+      cancelLocalSpeech();
+      const pendingId = activeSpeechId;
+      activeSpeechId = null;
+      setSpeaking(false);
+      setStatus("Okuma zaman aşımına uğradı", "error");
+      const payload = { type: "STOP_SPEAKING" };
+      if (pendingId) payload.speechId = pendingId;
+      sendMessage(payload, 8000);
+    }, ms);
   } else {
-    els.translateSpeakBtn.disabled = false;
-    if (settings.enabled !== false) setStatus("Hazır");
+    els.translateSpeakBtn.disabled = settings.enabled === false;
+  }
+}
+
+let localSpeechToken = 0;
+let localSpeechCancel = null;
+
+function cancelLocalSpeech() {
+  localSpeechToken += 1;
+  const cancel = localSpeechCancel;
+  localSpeechCancel = null;
+  localSpeechActive = false;
+  if (cancel) {
+    try { cancel(); } catch (_) {}
+  }
+  try {
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  } catch (_) {}
+}
+
+function getLocalVoicesReady() {
+  return new Promise((resolve) => {
+    const synth = window.speechSynthesis;
+    let immediate = [];
+    try { immediate = synth.getVoices() || []; } catch (_) {}
+    if (immediate.length > 0) {
+      resolve(immediate);
+      return;
+    }
+    let settled = false;
+    let timer = null;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      try { synth.removeEventListener("voiceschanged", finish); } catch (_) {}
+      let voicesNow = [];
+      try { voicesNow = synth.getVoices() || []; } catch (_) {}
+      resolve(voicesNow);
+    };
+    try {
+      if (synth.addEventListener) synth.addEventListener("voiceschanged", finish);
+      else synth.onvoiceschanged = finish;
+    } catch (_) {
+      synth.onvoiceschanged = finish;
+    }
+    timer = setTimeout(finish, 1200);
+  });
+}
+
+function speakLocalChunk(chunk, opts, voice, token, timeoutMs) {
+  return new Promise((resolve) => {
+    const synth = window.speechSynthesis;
+    let settled = false;
+    let timer = null;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(ok);
+    };
+    try {
+      const utterance = new SpeechSynthesisUtterance(chunk);
+      utterance.lang = (voice && voice.lang) || opts.targetLang || "tr";
+      if (voice) utterance.voice = voice;
+      utterance.rate = opts.rate;
+      utterance.pitch = opts.pitch;
+      utterance.volume = opts.volume;
+      utterance.onend = () => done(true);
+      utterance.onerror = () => done(false);
+      localSpeechCancel = () => {
+        try { synth.cancel(); } catch (_) {}
+        done(false);
+      };
+      timer = setTimeout(() => {
+        if (token !== localSpeechToken) {
+          done(false);
+          return;
+        }
+        try { synth.cancel(); } catch (_) {}
+        done(false);
+      }, timeoutMs);
+      synth.speak(utterance);
+    } catch (_) {
+      done(false);
+    }
+  });
+}
+
+async function startLocalSpeech(text, speechSettings) {
+  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    return { ok: false, error: "Seslendirme desteklenmiyor." };
+  }
+  const clean = cleanSpeechText(text, MAX_SPEECH_LENGTH);
+  const chunks = splitSpeechChunks(clean);
+  if (!chunks.length) return { ok: false, error: "Metin boş." };
+
+  const opts = sanitizeSettings(speechSettings, DEFAULT_SETTINGS);
+  const token = ++localSpeechToken;
+  const synth = window.speechSynthesis;
+  localSpeechActive = true;
+  try { synth.cancel(); } catch (_) {}
+  setSpeaking(true, speechWatchdogMs(clean.length, opts.rate));
+
+  try {
+    const voiceList = await getLocalVoicesReady();
+    if (token !== localSpeechToken) return { ok: false, cancelled: true };
+    const voice = pickBestVoice(voiceList, opts);
+    for (const chunk of chunks) {
+      if (token !== localSpeechToken) return { ok: false, cancelled: true };
+      const timeoutMs = Math.min(120000, Math.max(15000, 10000 + (chunk.length * 300) / Math.max(0.5, opts.rate)));
+      const finished = await speakLocalChunk(chunk, opts, voice, token, timeoutMs);
+      if (token !== localSpeechToken) return { ok: false, cancelled: true };
+      if (!finished) return { ok: false, error: "Sesli okuma tamamlanamadı." };
+    }
+    return { ok: true };
+  } finally {
+    if (token === localSpeechToken) {
+      localSpeechActive = false;
+      localSpeechCancel = null;
+    }
   }
 }
 
@@ -627,64 +743,26 @@ async function grabSelection() {
     setStatus("Eklenti kapalı", "error");
     return;
   }
+  const seq = actionSeq;
   setStatus("Seçim alınıyor...", "busy");
-  const res = await sendMessage({ type: "GET_SELECTION" });
+  const res = await sendMessage({ type: "GET_SELECTION" }, 15000);
+  if (seq !== actionSeq) return;
   if (res.ok && res.text) {
+    if (res.text.length > MAX_TEXT_LENGTH) {
+      setStatus("Seçili metin çok uzun (maks. 5000)", "error");
+      return;
+    }
     els.sourceText.value = res.text;
-    setStatus("Metin alındı");
+    if (speaking) setStatus("Okunuyor...", "busy");
+    else setStatus("Metin alındı");
   } else {
     setStatus(res.error || "Seçili metin bulunamadı", "error");
   }
 }
 
-function pickLocalVoice(voiceURI, voiceLang, targetLang) {
-  const all = window.speechSynthesis.getVoices() || [];
-  if (voiceURI) {
-    const exact = all.find((v) => v.voiceURI === voiceURI || v.name === voiceURI);
-    if (exact) return exact;
-  }
-  const lang = (voiceLang || targetLang || "tr").toLowerCase();
-  const matches = all.filter((v) => (v.lang || "").toLowerCase().startsWith(lang));
-  if (matches.length > 0) {
-    return matches.find((v) => v.localService) || matches[0];
-  }
-  const targetMatches = all.filter((v) => (v.lang || "").toLowerCase().startsWith((targetLang || "tr").toLowerCase()));
-  if (targetMatches.length > 0) {
-    return targetMatches.find((v) => v.localService) || targetMatches[0];
-  }
-  return null;
-}
-
-async function speakLocally(text) {
-  if (!("speechSynthesis" in window)) throw new Error("Seslendirme desteklenmiyor.");
-  window.speechSynthesis.cancel();
-
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = settings.targetLang || "tr";
-  utterance.rate = settings.rate ?? 1.0;
-  utterance.pitch = settings.pitch ?? 1.0;
-  utterance.volume = settings.volume ?? 1.0;
-
-  const chosen = pickLocalVoice(settings.voiceURI, settings.voiceLang, settings.targetLang);
-  if (chosen) {
-    utterance.voice = chosen;
-    utterance.lang = chosen.lang || utterance.lang;
-  }
-
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      resolve();
-    };
-    utterance.onend = finish;
-    utterance.onerror = finish;
-    window.speechSynthesis.speak(utterance);
-  });
-}
-
 async function translateAndSpeak() {
+  if (speaking) return;
+  const seq = ++actionSeq;
   readSettingsFromUI();
   persistSettings();
 
@@ -693,27 +771,36 @@ async function translateAndSpeak() {
     return;
   }
 
+  cancelLocalSpeech();
+  activeSpeechId = null;
+  setSpeaking(false);
+
   let text = getActiveText();
   if (!text) {
-    const sel = await sendMessage({ type: "GET_SELECTION" });
-    if (sel.ok && sel.text) {
-      text = sel.text;
+    setStatus("Seçim alınıyor...", "busy");
+    const sel = await sendMessage({ type: "GET_SELECTION" }, 15000);
+    if (seq !== actionSeq) return;
+    if (sel && sel.ok && sel.text) {
+      text = String(sel.text).trim();
       els.sourceText.value = text;
     }
   }
+  if (seq !== actionSeq) return;
 
   if (!text) {
     setStatus("Metin girin veya seçin", "error");
     els.sourceText.focus();
     return;
   }
-
   if (text.length > MAX_TEXT_LENGTH) {
     setStatus("Metin çok uzun (maks. 5000)", "error");
     return;
   }
 
+  const sourceLang = settings.sourceLang;
+  const targetLang = settings.targetLang;
   els.translateSpeakBtn.disabled = true;
+  els.stopBtn.disabled = false;
   setStatus("Çevriliyor...", "busy");
   showTranslated("Çevriliyor...");
 
@@ -721,51 +808,92 @@ async function translateAndSpeak() {
     const res = await sendMessage({
       type: "TRANSLATE_TEXT",
       text,
-      sourceLang: settings.sourceLang,
-      targetLang: settings.targetLang
-    });
-
-    if (!res.ok) throw new Error(res.error || "Çeviri başarısız.");
+      sourceLang,
+      targetLang
+    }, 60000);
+    if (seq !== actionSeq) return;
+    if (!res.ok) {
+      if (res.code === "CANCELLED") return;
+      throw new Error(res.error || "Çeviri başarısız.");
+    }
 
     const translated = String(res.translated || "").trim();
+    if (!translated) {
+      showTranslated("");
+      throw new Error("Çeviri boş döndü.");
+    }
     showTranslated(translated);
-    if (!translated) throw new Error("Çeviri boş döndü.");
 
-    const speakRes = await sendMessage({ type: "SPEAK_TEXT", text: translated, settings });
+    const speechSettings = sanitizeSettings(settings, DEFAULT_SETTINGS);
+    const speakRes = await sendMessage({
+      type: "SPEAK_TEXT",
+      text: translated,
+      settings: speechSettings
+    }, 30000);
+
+    if (seq !== actionSeq) {
+      if (speakRes && speakRes.ok && speakRes.id) {
+        sendMessage({ type: "STOP_SPEAKING", speechId: speakRes.id }, 5000);
+      }
+      return;
+    }
 
     if (speakRes.ok) {
       activeSpeechId = speakRes.id || null;
-      setSpeaking(true);
       if (activeSpeechId && recentlyFinished.has(activeSpeechId)) {
         recentlyFinished.delete(activeSpeechId);
         activeSpeechId = null;
         setSpeaking(false);
+        setStatus(settings.enabled === false ? "Kapalı" : "Hazır");
+      } else {
+        setSpeaking(true, speechWatchdogMs(translated.length, speechSettings.rate));
       }
-    } else {
-      // Son çare: popup içinde oku (popup kapanırsa okuma durur)
-      localSpeechActive = true;
-      activeSpeechId = null;
-      setSpeaking(true);
-      try {
-        await speakLocally(translated);
-      } finally {
-        localSpeechActive = false;
-        setSpeaking(false);
-      }
+      return;
+    }
+
+    if (speakRes.code === "CANCELLED") {
+      setSpeaking(false);
+      return;
+    }
+    if (speakRes.code === "DISABLED") {
+      setSpeaking(false);
+      setStatus("Eklenti kapalı", "error");
+      return;
+    }
+    if (speakRes.code !== "SPEECH_FAILED") {
+      throw new Error(speakRes.error || "Ses başlatılamadı.");
+    }
+
+    // Son çare: popup içinde oku (popup kapanırsa okuma durur)
+    activeSpeechId = null;
+    const local = await startLocalSpeech(translated, speechSettings);
+    if (seq !== actionSeq) return;
+    if (local.ok) {
+      setSpeaking(false);
+      setStatus(settings.enabled === false ? "Kapalı" : "Hazır");
+    } else if (!local.cancelled) {
+      setSpeaking(false);
+      setStatus(local.error || "Sesli okuma başlatılamadı", "error");
     }
   } catch (err) {
+    if (seq !== actionSeq) return;
     console.error(err);
     showTranslated("Hata: " + (err && err.message ? err.message : "İşlem başarısız."));
+    setSpeaking(false);
     setStatus("Hata oluştu", "error");
-    els.translateSpeakBtn.disabled = false;
   }
 }
 
 async function stopSpeaking() {
-  window.speechSynthesis.cancel();
+  actionSeq += 1;
+  const pendingId = activeSpeechId;
   activeSpeechId = null;
-  await sendMessage({ type: "STOP_SPEAKING" });
+  cancelLocalSpeech();
   setSpeaking(false);
+  setStatus(settings.enabled ? "Durduruldu" : "Kapalı");
+  const payload = { type: "STOP_SPEAKING" };
+  if (pendingId) payload.speechId = pendingId;
+  await sendMessage(payload, 10000);
   setStatus(settings.enabled ? "Durduruldu" : "Kapalı");
 }
 
@@ -798,16 +926,16 @@ function bindEvents() {
 
   els.enabledToggle.addEventListener("change", async () => {
     readSettingsFromUI();
-    syncEnabledUI();
-    persistSettings();
     if (!settings.enabled) {
-      window.speechSynthesis.cancel();
-      activeSpeechId = null;
-      await sendMessage({ type: "STOP_SPEAKING" });
-      setSpeaking(false);
+      syncEnabledUI();
+      persistSettings();
+      await flushSettings();
+      await stopSpeaking();
       setStatus("Kapalı");
     } else {
-      setStatus("Hazır");
+      persistSettings();
+      syncEnabledUI();
+      if (!speaking) setStatus("Hazır");
     }
   });
 
@@ -846,35 +974,33 @@ function bindEvents() {
       translateAndSpeak();
     }
   });
+
+  window.addEventListener("pagehide", () => {
+    flushSettings();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushSettings();
+  });
 }
 
 /* ---------- Başlat ---------- */
 chrome.runtime.onMessage.addListener((message) => {
-  if (!message || message.type !== "SPEECH_FINISHED") return false;
+  if (!message || message.target !== "popup" || message.type !== "SPEECH_FINISHED") return false;
   if (localSpeechActive) return false;
 
-  const id = message.id || null;
-  if (id) {
-    recentlyFinished.add(id);
-    if (recentlyFinished.size > 30) {
-      const oldest = recentlyFinished.values().next().value;
-      recentlyFinished.delete(oldest);
-    }
+  const rawId = typeof message.id === "string" && message.id.length > 0 && message.id.length <= 128 ? message.id : null;
+  if (!rawId) return false;
+
+  recentlyFinished.add(rawId);
+  if (recentlyFinished.size > 30) {
+    const oldest = recentlyFinished.values().next().value;
+    recentlyFinished.delete(oldest);
   }
 
-  if (!id) {
-    // Eski içerik betiğinden gelen kimliksiz bitiş
-    if (activeSpeechId) {
-      activeSpeechId = null;
-      setSpeaking(false);
-    }
-    return false;
-  }
-
-  // Sadece güncel okumanın bitişini dikkate al
-  if (activeSpeechId && id === activeSpeechId) {
+  if (activeSpeechId && rawId === activeSpeechId) {
     activeSpeechId = null;
     setSpeaking(false);
+    setStatus(settings.enabled === false ? "Kapalı" : "Hazır");
   }
   return false;
 });
