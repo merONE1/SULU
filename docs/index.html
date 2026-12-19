@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SULU - Çevir ve Oku</title>
+  <meta name="description" content="SULU: Seçili metni istediğiniz dile çevirip sesli okuyan Edge/Chrome eklentisi.">
+  <style>
+    :root { --text: #ecf5ff; --muted: #a9c3e2; --accent: #7fd3ff; --font: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px; font-family: var(--font); color: var(--text);
+      background:
+        radial-gradient(800px 460px at 80% 0%, rgba(70, 150, 255, 0.3), transparent 70%),
+        radial-gradient(600px 400px at 0% 100%, rgba(40, 120, 220, 0.16), transparent 70%),
+        linear-gradient(160deg, #0e2a52 0%, #0a1f3f 45%, #06142a 100%);
+    }
+    .card {
+      width: 100%; max-width: 560px; text-align: center; padding: 42px 30px 36px;
+      background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(140, 190, 255, 0.18);
+      border-radius: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    .logo {
+      width: 84px; height: 84px; margin: 0 auto 18px; border-radius: 50%;
+      background: linear-gradient(135deg, #6bcbff 0%, #2f6fe0 100%);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 50px; font-weight: 900; color: #fff;
+      box-shadow: 0 12px 34px rgba(60, 140, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    h1 { margin: 0; font-size: 34px; letter-spacing: 8px; }
+    .tag { margin: 8px 0 18px; font-size: 13px; letter-spacing: 2em; text-transform: uppercase; color: #9fd6ff; }
+    p { margin: 0 auto 22px; max-width: 420px; font-size: 15px; line-height: 1.65; color: #d3e5f8; }
+    .links { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+    a.btn {
+      display: block; padding: 12px 18px; border-radius: 11px; text-decoration: none;
+      font-size: 14px; font-weight: 700; color: #fff;
+      background: linear-gradient(180deg, #4f9dff 0%, #2f72dd 100%);
+      border: 1px solid rgba(130, 190, 255, 0.25);
+      box-shadow: 0 8px 22px rgba(47, 114, 221, 0.3);
+    }
+    a.btn.ghost { background: rgba(255, 255, 255, 0.06); color: #d6e9fb; box-shadow: none; border-color: rgba(140, 190, 255, 0.22); }
+    a.btn:hover { filter: brightness(1.07); }
+    footer { margin-top: 22px; font-size: 12px; color: #8fb0d6; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo" aria-hidden="true">S</div>
+    <h1>SULU</h1>
+    <p class="tag">Çevir &amp; Oku</p>
+    <p>
+      Seçtiğiniz metni istediğiniz dile çeviren ve seçtiğiniz sesle sesli okuyan ücretsiz
+      Edge / Chrome eklentisi.
+    </p>
+    <div class="links">
+      <a class="btn" href="https://github.com/merONE1/SULU" target="_blank" rel="noopener">GitHub deposu</a>
+      <a class="btn ghost" href="https://github.com/merONE1/SULU/releases/latest" target="_blank" rel="noopener">Son sürümü indir</a>
+      <a class="btn ghost" href="privacy.html">Gizlilik Politikası</a>
+    </div>
+    <footer>SULU &middot; Çevir ve Oku</footer>
+  </main>
+</body>
+</html>

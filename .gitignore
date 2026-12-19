@@ -16,3 +16,6 @@ node_modules/
 # Temp
 *.tmp
 *.swp
+
+# Store paketi (GitHub Releases üzerinden dağıtılır)
+dist/

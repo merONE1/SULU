@@ -1,8 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "SULU",
+  "default_locale": "tr",
+  "name": "__MSG_extensionName__",
   "version": "2.3.0",
-  "description": "Seçili metni istediğiniz dile çevirir ve seçtiğiniz sesle okur.",
+  "description": "__MSG_extensionDescription__",
+  "homepage_url": "https://github.com/merONE1/SULU",
   "permissions": ["contextMenus", "activeTab", "scripting", "storage", "offscreen"],
   "host_permissions": [
     "https://translate.googleapis.com/*",

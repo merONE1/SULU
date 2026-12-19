@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "SULU",
+    "description": "Eklentinin adı"
+  },
+  "extensionDescription": {
+    "message": "Seçili metni istediğiniz dile çevirir ve seçtiğiniz sesle okur.",
+    "description": "Eklentinin kısa açıklaması"
+  }
+}

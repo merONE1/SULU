@@ -2,7 +2,9 @@
 
 Seçili metni istediğiniz dile çeviren ve sesli okuyan tarayıcı eklentisi (Edge / Chrome).
 
-> Depo: https://github.com/merONE1/SULU
+> Depo: https://github.com/merONE1/SULU  
+> Gizlilik politikası: https://merone1.github.io/SULU/privacy.html  
+> İndirilebilir paket: https://github.com/merONE1/SULU/releases/latest
 
 ## Özellikler
 
@@ -47,18 +49,31 @@ Seçili metni istediğiniz dile çeviren ve sesli okuyan tarayıcı eklentisi (E
 - Ses listesindeki "Kadın / Erkek" etiketi ses adına göre tahmini gösterilir.
 - Offscreen API desteklenmeyen çok eski tarayıcılarda okuma aktif sekmeye enjekte edilerek yapılır.
 
+## Mağaza Yayını
+
+- Yükleme paketi: `dist/sulu-2.3.0.zip` (GitHub Releases'e eklenir; depo geçmişinde tutulmaz)
+- Mağaza metinleri, izin gerekçeleri, gizlilik beyanları ve adım adım yayınlama rehberi: [`store/SUBMISSION.md`](store/SUBMISSION.md)
+- Hazır görseller: `store/screenshots/` (1280x800), `store/promo/` (440x280 ve 1400x560), `store/logo-300.png`
+- Gizlilik politikası: [`PRIVACY.md`](PRIVACY.md) ve GitHub Pages sürümü (`docs/privacy.html`)
+- Paket dili `tr` olarak tanımlıdır (`_locales/tr/messages.json`), böylece mağazalarda Türkçe listeleme dili algılanır.
+
 ## Dosya Yapısı
 
 ```text
 .
-├── manifest.json      # Eklenti yapılandırması (tarayıcı için gerekli)
-├── background.js      # Arka plan (menü, çeviri, okuma yönetimi)
-├── offscreen.html     # Gizli seslendirme belgesi
-├── offscreen.js       # Seslendirme motoru
-├── popup.html         # Popup arayüzü
-├── popup.css          # Popup stili
-├── popup.js           # Popup mantığı
-└── icons/             # Eklenti simgeleri
+├── manifest.json          # Eklenti yapılandırması (tarayıcı için gerekli)
+├── background.js          # Arka plan (menü, çeviri, okuma yönetimi)
+├── offscreen.html         # Gizli seslendirme belgesi
+├── offscreen.js           # Seslendirme motoru
+├── popup.html             # Popup arayüzü
+├── popup.css              # Popup stili
+├── popup.js               # Popup mantığı
+├── icons/                 # Eklenti simgeleri
+├── _locales/tr/           # Eklenti adı ve kısa açıklaması (Türkçe)
+├── docs/                  # GitHub Pages (gizlilik politikası + tanıtım sayfası)
+├── store/                 # Mağaza görselleri, listeleme metinleri ve yayın rehberi
+├── PRIVACY.md             # Gizlilik politikası
+└── LICENSE
 ```
 
 ## Lisans
